@@ -120,7 +120,7 @@ For ChatGPT setup, redirect URI allowlists, and notes on untested clients such a
 
 The server supports Dynamic Client Registration and authorization-code + PKCE. Users authorize by entering separate IMAP and SMTP credentials. The IMAP login is verified before tokens are issued.
 
-ChatGPT scans MCP tools during app setup and refresh. `initialize` and `tools/list` are intentionally available without a bearer token so ChatGPT can populate the app's action list. Actual `tools/call` requests remain OAuth-protected, and each mail operation still requires the matching advertised scope before any IMAP or SMTP adapter call.
+MCP JSON-RPC requests to `/sse`, including `initialize` and `tools/list`, require an OAuth bearer token. Requests without a valid token receive a `401` bearer challenge. Each mail tool also requires its matching advertised scope before any IMAP or SMTP adapter call. OAuth metadata and login endpoints remain accessible without a bearer token.
 
 For ChatGPT App Directory display, configure the public disclosure metadata in both the deployment environment and the ChatGPT app settings:
 

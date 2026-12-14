@@ -213,6 +213,8 @@ class MCPRequestHandler(BaseHTTPRequestHandler):
             return
         request_id = str(payload.get("id", ""))
         method = payload.get("method")
+        if not self._require_bearer((), request_id):
+            return
         if method == "initialize":
             self._send_json({"jsonrpc": "2.0", "id": payload.get("id"), "result": {"protocolVersion": "2024-11-05", "serverInfo": {"name": self.server.config.app_metadata.display_name, "version": "0.1.0"}, "capabilities": {"tools": {}}}})
             return

@@ -4,6 +4,12 @@ This guide covers client-specific setup for Personal Email Connector. The server
 
 Use the deployment guide for hosting, TLS, storage, and reverse-proxy details. Use this guide for LLM client behavior and connector setup notes.
 
+MCP JSON-RPC requests to `/sse` require a bearer token, including `initialize` and `tools/list`; an unauthenticated request receives a `401` OAuth challenge. OAuth metadata and login endpoints do not require a bearer token.
+
+## VS Code
+
+Configure the MCP server with `"type": "http"` and the public URL ending in `/sse`. HTTP loopback callbacks on `127.0.0.1` with an explicit port are supported when they match `OAUTH_ALLOWED_REDIRECT_URI_PATTERNS`; restrict the allowlist to the required callback URLs. If sign-in does not appear, use the server entry's **Show Output** command to inspect OAuth discovery or client registration failures.
+
 ## ChatGPT
 
 ChatGPT is the primary tested integration target for this project.

@@ -32,7 +32,7 @@ The website, privacy policy, and terms URLs are exposed through OAuth protected-
 - `OAUTH_DEV_INSECURE_SECRETS`: development/test-only escape hatch that allows default weak signing/cookie secrets and an ephemeral credential encryption key. Default: `false`.
 - `OAUTH_ENCRYPTION_KEY`: Fernet key used to encrypt mailbox credentials in the OAuth store. Required unless `OAUTH_DEV_INSECURE_SECRETS=true`.
 - `OAUTH_REQUIRED_SCOPES`: space- or comma-separated required scopes. Default: `mail:read mail:send mail:write`.
-- `OAUTH_ALLOWED_REDIRECT_URI_PATTERNS`: comma- or newline-separated regular expressions for allowed Dynamic Client Registration redirect URIs. Required for DCR; see the [Integration Guide](../INTEGRATIONS.md) for client-specific examples.
+- `OAUTH_ALLOWED_REDIRECT_URI_PATTERNS`: comma- or newline-separated regular expressions for allowed Dynamic Client Registration redirect URIs. Required for DCR. Redirect URIs must use HTTPS, except for HTTP on `127.0.0.1` with an explicit port from 1 to 65535; loopback URLs must also match the allowlist. Restrict patterns to the callbacks actually needed. See the [Integration Guide](../INTEGRATIONS.md) for client-specific examples.
 - `OAUTH_ACCESS_TOKEN_TTL_SECONDS`: access-token lifetime. Default: `3600`.
 - `OAUTH_AUTH_CODE_TTL_SECONDS`: authorization-code lifetime. Default: `300`.
 - `OAUTH_REFRESH_TOKEN_TTL_SECONDS`: refresh-token lifetime. Default: `2592000`.

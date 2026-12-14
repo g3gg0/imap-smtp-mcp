@@ -454,7 +454,7 @@ class OAuthService:
         normalized: list[str] = []
         for uri in redirect_uris:
             if not isinstance(uri, str):
-                raise OAuthError("invalid_redirect_uri", "redirect_uris must be absolute https URLs")
+                raise OAuthError("invalid_redirect_uri", "redirect_uris must be absolute https URLs or http loopback URLs")
             _validate_redirect_uri(uri, self.config.oauth.allowed_redirect_uri_patterns)
             normalized.append(uri)
         raw_client_name = payload.get("client_name") or "ChatGPT"
@@ -703,8 +703,13 @@ def _validate_redirect_uri(uri: str, allowed_patterns: tuple[str, ...]) -> None:
     if any(char in CONTROL_CHARS for char in uri) or " " in uri or "\\" in uri:
         raise OAuthError("invalid_redirect_uri", "redirect_uris must not contain whitespace, control characters, or backslashes")
     parsed = urlparse(uri)
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
-        raise OAuthError("invalid_redirect_uri", "redirect_uris must be absolute https URLs without userinfo or fragments")
+    loopback = (
+        parsed.scheme == "http"
+        and re.fullmatch(r"127\.0\.0\.1:[0-9]{1,5}", parsed.netloc) is not None
+        and 1 <= int(parsed.netloc.split(":")[1]) <= 65535
+    )
+    if not (parsed.scheme == "https" or loopback) or not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
+        raise OAuthError("invalid_redirect_uri", "redirect_uris must be absolute https URLs or http loopback URLs without userinfo or fragments")
     if not allowed_patterns:
         raise OAuthError("invalid_redirect_uri", "No OAuth redirect URI allowlist is configured")
     if not any(re.fullmatch(pattern, uri) for pattern in allowed_patterns):

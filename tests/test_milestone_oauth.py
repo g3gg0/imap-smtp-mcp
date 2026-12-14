@@ -148,6 +148,38 @@ def test_dcr_rejects_non_https_redirect(oauth_env):
         service.register_client({"redirect_uris": ["http://chatgpt.test/cb"]})
 
 
+@pytest.mark.parametrize("uri", ["http://127.0.0.1:1/callback", "http://127.0.0.1:65535/callback?x=1"])
+def test_dcr_allows_listed_http_loopback_redirect(oauth_env, monkeypatch, uri):
+    monkeypatch.setenv("OAUTH_ALLOWED_REDIRECT_URI_PATTERNS", r"http://127\.0\.0\.1:[0-9]+/callback.*")
+    service = _service(load_config())
+    assert service.register_client({"redirect_uris": [uri]})["redirect_uris"] == [uri]
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "http://127.0.0.1/callback",
+        "http://127.0.0.1:0/callback",
+        "http://127.0.0.1:65536/callback",
+        "http://127.0.0.1:123456/callback",
+        "http://localhost:1234/callback",
+        "http://127.0.0.2:1234/callback",
+        "http://127.0.0.1.evil.example:1234/callback",
+        "http://user@127.0.0.1:1234/callback",
+        "http://127.0.0.1:1234/callback#fragment",
+    ],
+)
+def test_dcr_rejects_invalid_http_loopback_redirects(oauth_env, monkeypatch, uri):
+    monkeypatch.setenv("OAUTH_ALLOWED_REDIRECT_URI_PATTERNS", r".*")
+    with pytest.raises(OAuthError, match="invalid_redirect_uri|absolute https URLs"):
+        _service(load_config()).register_client({"redirect_uris": [uri]})
+
+
+def test_dcr_requires_loopback_redirect_to_match_allowlist(oauth_env):
+    with pytest.raises(OAuthError, match="not allowed"):
+        _service(load_config()).register_client({"redirect_uris": ["http://127.0.0.1:1234/callback"]})
+
+
 @pytest.mark.parametrize(
     ("uri", "message"),
     [

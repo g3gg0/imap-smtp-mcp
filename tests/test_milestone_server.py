@@ -205,12 +205,12 @@ def test_authorize_csrf_store_rejects_when_token_cap_is_full():
         store.issue("client_id=two", "token-2")
 
 
-def _token(base_url: str) -> str:
+def _token(base_url: str, *, scope: str = "mail:read mail:send mail:write") -> str:
     status, _, raw = _request("POST", f"{base_url}/oauth/register", {"redirect_uris": ["https://chatgpt.com/connector/oauth/cb"]})
     assert status == 201
     client_id = json.loads(raw)["client_id"]
     verifier = "verifier"
-    query = _authorize_query(client_id)
+    query = _authorize_query(client_id, scope=scope)
     status, get_headers, html = _request("GET", f"{base_url}/oauth/authorize?{query}")
     assert status == 200
     csrf_token = _csrf_token_from_html(html)
@@ -261,7 +261,8 @@ def test_health_ready_and_metadata(http_server):
 
 def test_mcp_initialize_uses_connector_display_name(http_server):
     base_url, _ = http_server
-    status, _, raw = _request("POST", f"{base_url}/sse", {"jsonrpc": "2.0", "id": "init-1", "method": "initialize"})
+    token = _token(base_url)
+    status, _, raw = _request("POST", f"{base_url}/sse", {"jsonrpc": "2.0", "id": "init-1", "method": "initialize"}, headers={"Authorization": f"Bearer {token}"})
 
     assert status == 200
     assert json.loads(raw)["result"]["serverInfo"]["name"] == "Personal Email Connector"
@@ -270,13 +271,14 @@ def test_mcp_initialize_uses_connector_display_name(http_server):
 def test_mcp_initialize_uses_configured_app_display_name(server_env, monkeypatch):
     monkeypatch.setenv("MCP_APP_DISPLAY_NAME", "Team Email")
     config = load_config()
-    server = MCPHTTPServer(("127.0.0.1", 0), MCPRequestHandler, config=config, tool_controller=FakeController())
+    server = MCPHTTPServer(("127.0.0.1", 0), MCPRequestHandler, config=config, oauth_service=OAuthService(config, imap_verifier=lambda *_: None), tool_controller=FakeController())
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     host, port = server.server_address
     base_url = f"http://{host}:{port}"
     try:
-        status, _, raw = _request("POST", f"{base_url}/sse", {"jsonrpc": "2.0", "id": "init-1", "method": "initialize"})
+        token = _token(base_url)
+        status, _, raw = _request("POST", f"{base_url}/sse", {"jsonrpc": "2.0", "id": "init-1", "method": "initialize"}, headers={"Authorization": f"Bearer {token}"})
         assert status == 200
         assert json.loads(raw)["result"]["serverInfo"]["name"] == "Team Email"
     finally:
@@ -779,9 +781,23 @@ def test_json_body_limits_for_register_and_mcp(http_server):
     assert "Content-Length must be a non-negative integer" in raw
 
 
-def test_mcp_lists_tools_without_bearer(http_server):
+@pytest.mark.parametrize("method", ["initialize", "tools/list", "tools/call"])
+@pytest.mark.parametrize("authorization", [None, "Bearer invalid"])
+def test_mcp_methods_require_valid_bearer(http_server, method, authorization):
     base_url, _ = http_server
-    status, headers, raw = _request("POST", f"{base_url}/sse", {"jsonrpc": "2.0", "id": "1", "method": "tools/list"})
+    headers = {"Authorization": authorization} if authorization else {}
+    status, response_headers, _ = _request(
+        "POST", f"{base_url}/sse", {"jsonrpc": "2.0", "id": "1", "method": method}, headers=headers
+    )
+    assert status == 401
+    assert response_headers["www-authenticate"].startswith("Bearer ")
+    assert "oauth-protected-resource" in response_headers["www-authenticate"]
+
+
+def test_mcp_lists_tools_with_bearer(http_server):
+    base_url, _ = http_server
+    token = _token(base_url)
+    status, headers, raw = _request("POST", f"{base_url}/sse", {"jsonrpc": "2.0", "id": "1", "method": "tools/list"}, headers={"Authorization": f"Bearer {token}"})
     assert status == 200
     tools = json.loads(raw)["result"]["tools"]
     assert any(tool["name"] == "read_email" for tool in tools)
@@ -822,6 +838,19 @@ def test_mcp_tool_call_uses_oauth_session_credentials(http_server):
     assert status == 200
     content = json.loads(raw)["result"]["structuredContent"]
     assert content == {"tool": "list_folders", "imap_username": "imap-user", "smtp_username": "smtp-user"}
+
+
+def test_mcp_tool_call_still_checks_tool_scopes(http_server):
+    base_url, _ = http_server
+    token = _token(base_url, scope="mail:send")
+    status, _, raw = _request(
+        "POST",
+        f"{base_url}/sse",
+        {"jsonrpc": "2.0", "id": "3", "method": "tools/call", "params": {"name": "list_folders", "arguments": {}}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert status == 401
+    assert json.loads(raw)["error"] == "insufficient_scope"
 
 
 def test_readyz_reports_injected_startup_error(server_env):
